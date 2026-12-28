@@ -114,6 +114,13 @@ kotlin {
         namespace = "io.github.erkko68.koto"
         compileSdk = 37
         minSdk = androidMinSdk
+        // For an app shrunk by R8.
+        optimization {
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-rules.pro")
+            }
+        }
         compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
         withDeviceTestBuilder { sourceSetTreeName = "test" }.configure { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     }
