@@ -45,7 +45,7 @@ val iosLibs = mapOf("iosArm64" to "iphoneos", "iosSimulatorArm64" to "iphonesimu
 
 // The JNI library for Android, per ABI, with the SDK's NDK and CMake. No x86: no phone or tablet needs it.
 val ndkVersion = "29.0.14206865"
-val androidCmakeVersion = "3.22.1"
+val androidCmakeVersion = "3.31.6"
 val androidMinSdk = 24
 val androidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val sdk = androidComponents.sdkComponents.sdkDirectory

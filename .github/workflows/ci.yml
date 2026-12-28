@@ -233,7 +233,7 @@ jobs:
         run: yes | $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager --licenses
       # The NDK and CMake kotlin/koto/build.gradle.kts pins; its CMake tasks don't fetch them.
       - name: Install NDK + CMake
-        run: $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.22.1" > /dev/null
+        run: $ANDROID_SDK_ROOT/cmdline-tools/latest/bin/sdkmanager "ndk;29.0.14206865" "cmake;3.31.6" > /dev/null
       - name: Build library
         run: ./gradlew :kotlin:koto:assemble
       - name: Enable KVM (for android emulator)

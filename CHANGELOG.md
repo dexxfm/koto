@@ -11,7 +11,7 @@ release's notes (`.github/workflows/publish.yml`).
 - **Android's `armeabi-v7a`**: arrays of pointers are as wide as the process's own.
 
 ### Changed
-- Kotlin 2.5.0.
+- Kotlin 2.5.0. Android's native library is built with the SDK's CMake 3.31.6.
 
 ## [0.1.1] - 2026-11-14
 
