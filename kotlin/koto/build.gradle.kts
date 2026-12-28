@@ -57,9 +57,9 @@ androidAbis.forEach { abi ->
         doFirst { check(ndk.isDirectory && cmakeBin.isDirectory) { "Missing NDK/CMake: sdkmanager \"ndk;$ndkVersion\" \"cmake;$androidCmakeVersion\"" } }
         cmake(
             "android-$abi", outputDir.get().asFile.resolve(abi),
-            "-DCMAKE_MAKE_PROGRAM='$cmakeBin/ninja' -DCMAKE_TOOLCHAIN_FILE='$ndk/build/cmake/android.toolchain.cmake' -DANDROID_ABI=$abi " +
+            "-DCMAKE_MAKE_PROGRAM='${cmakeBin.invariantSeparatorsPath}/ninja' -DCMAKE_TOOLCHAIN_FILE='${ndk.invariantSeparatorsPath}/build/cmake/android.toolchain.cmake' -DANDROID_ABI=$abi " +
                 "-DANDROID_PLATFORM=android-$androidMinSdk -DANDROID_STL=c++_static",
-            target = "koto-jni", cmake = "$cmakeBin/cmake",
+            target = "koto-jni", cmake = "${cmakeBin.invariantSeparatorsPath}/cmake",
         )
     }
     androidComponents.onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(build, PackagedCMakeBuild::outputDir) }
