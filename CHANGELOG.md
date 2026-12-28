@@ -7,6 +7,12 @@ release's notes (`.github/workflows/publish.yml`).
 
 ## [Unreleased]
 
+### Added
+- **Android's `armeabi-v7a`**: arrays of pointers are as wide as the process's own.
+
+### Changed
+- Kotlin 2.5.0.
+
 ## [0.1.1] - 2026-11-14
 
 ### Added

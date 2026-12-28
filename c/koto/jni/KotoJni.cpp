@@ -68,6 +68,10 @@ KOTO_JNI(void, free)(JNIEnv*, jclass, jlong ptr) {
     std::free(reinterpret_cast<void*>(ptr));
 }
 
+KOTO_JNI(jint, sizeOfPointer)(JNIEnv*, jclass) {
+    return sizeof(void*);
+}
+
 KOTO_JNI(jobject, view)(JNIEnv* env, jclass, jlong ptr, jlong size) {
     return env->NewDirectByteBuffer(reinterpret_cast<void*>(ptr), size);
 }

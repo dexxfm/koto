@@ -32,8 +32,7 @@ actual class InteropScope actual constructor() {
     actual fun toInterop(array: FloatArray?): NativePointer = copyIn(array?.size ?: 0, 4) { it.asFloatBuffer().put(array!!) }
     actual fun toInterop(array: DoubleArray?): NativePointer = copyIn(array?.size ?: 0, 8) { it.asDoubleBuffer().put(array!!) }
 
-    // ponytail: 8-byte pointers; Android's 32-bit ABIs, which aren't built, need the pointer size.
-    actual fun toInterop(pointers: List<NativePointer>): NativePointer = toInterop(pointers.toLongArray())
+    actual fun toInterop(pointers: List<NativePointer>): NativePointer = copyIn(pointers.size, KotoJni.pointerSize) { it.putPointers(pointers, KotoJni.pointerSize) }
 
     private inline fun NativePointer.copyOut(count: Int, width: Int, get: (ByteBuffer) -> Unit) {
         if (this != NullPointer && count > 0) get(KotoJni.buffer(this, count * width))
@@ -61,7 +60,7 @@ actual object Upcalls {
 }
 
 actual fun readSlot(args: NativePointer, index: Int): Long = KotoJni.getLong(args + index * 8L)
-actual fun readPointerSlot(args: NativePointer, index: Int): NativePointer = readSlot(args, index)
+actual fun readPointerSlot(args: NativePointer, index: Int): NativePointer = pointerOf(readSlot(args, index), KotoJni.pointerSize)
 actual fun writeSlot(result: NativePointer, value: Long) = KotoJni.putLong(result, value)
 actual fun writePointerSlot(result: NativePointer, value: NativePointer) = writeSlot(result, value)
 
@@ -73,7 +72,7 @@ actual fun writeFloats(ptr: NativePointer, values: FloatArray) {
 }
 
 actual fun readPointers(ptr: NativePointer, count: Int): List<NativePointer> =
-    if (count == 0) emptyList() else LongArray(count).also { KotoJni.buffer(ptr, count * 8).asLongBuffer().get(it) }.toList()
+    if (count == 0) emptyList() else KotoJni.buffer(ptr, count * KotoJni.pointerSize).getPointers(count, KotoJni.pointerSize)
 
 @Suppress("NOTHING_TO_INLINE")
 actual inline fun FloatArray.readF32(index: Int): Float = this[index]

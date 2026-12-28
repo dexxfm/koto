@@ -19,6 +19,10 @@ internal object KotoJni {
     @JvmStatic external fun alloc(size: Long): Long
     @JvmStatic external fun free(ptr: Long)
 
+    /** How many bytes a pointer has in C: 4 in Android's 32-bit processes, 8 elsewhere. */
+    val pointerSize: Int = sizeOfPointer()
+    @JvmStatic private external fun sizeOfPointer(): Int
+
     /** A direct ByteBuffer over [size] bytes of native memory at [ptr], in big-endian (JNI's default). */
     @JvmStatic private external fun view(ptr: Long, size: Long): ByteBuffer
 
