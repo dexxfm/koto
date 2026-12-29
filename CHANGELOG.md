@@ -3,7 +3,8 @@
 All notable changes to this project are documented here.
 
 The format follows [Keep a Changelog](https://keepachangelog.com/en/1.1.0/). A release's section is its GitHub
-release's notes (`.github/workflows/publish.yml`).
+release's notes (`.github/workflows/release.yml`). Releases after 0.1.1 are this fork's own: a Maven repository in a zip, with
+the group `io.github.dexxfm.koto`; the Kotlin packages stay `io.github.erkko68.koto`.
 
 ## [Unreleased]
 
