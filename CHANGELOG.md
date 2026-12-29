@@ -9,6 +9,8 @@ the group `io.github.dexxfm.koto`; the Kotlin packages stay `io.github.erkko68.k
 ## [Unreleased]
 
 ### Added
+- **Ogg Vorbis**: decoders and sounds read it like WAV, FLAC and MP3, with stb_vorbis built into the library
+  (`licenses/stb_vorbis.txt`).
 - **Android's `armeabi-v7a`**: arrays of pointers are as wide as the process's own.
 
 ### Fixed
