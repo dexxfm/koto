@@ -13,15 +13,16 @@ endif()
 # The static C runtime on Windows: a DLL in a JVM can't count on the JVM's msvcp140.dll being its own.
 set(CMAKE_MSVC_RUNTIME_LIBRARY "MultiThreaded$<$<CONFIG:Debug>:Debug>")
 
-# The generated API (koto/generated) plus the hand-written rest (koto/manual), over miniaudio's one implementation file.
+# The generated API (koto/generated) plus the hand-written rest (koto/manual), miniaudio's implementation with stb_vorbis among it.
 set(miniaudio "${CMAKE_CURRENT_SOURCE_DIR}/../miniaudio")
+set(implementation "${CMAKE_CURRENT_SOURCE_DIR}/koto/manual/KotoImplementation.c")
 file(GLOB_RECURSE sources CONFIGURE_DEPENDS koto/generated/*.cpp koto/manual/*.cpp)
-add_library(koto-c STATIC ${sources} "${miniaudio}/miniaudio.c")
+add_library(koto-c STATIC ${sources} "${implementation}")
 target_include_directories(koto-c PUBLIC "${miniaudio}")
 # Its iOS backend talks to AVFoundation, which only Objective-C can.
 if (IOS)
     enable_language(OBJC)
-    set_source_files_properties("${miniaudio}/miniaudio.c" PROPERTIES LANGUAGE OBJC)
+    set_source_files_properties("${implementation}" PROPERTIES LANGUAGE OBJC)
 endif()
 if (ANDROID)
     target_link_libraries(koto-c PUBLIC log m dl)

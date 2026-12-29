@@ -104,6 +104,8 @@ adapted only where Kotlin has its own shape:
   `resourceManager.registerDecodedData("tone", frames, channels, sampleRate)`, or `AudioBuffer.initCopy(frames,
   channels)` for a data source. The same code works on every platform, the web included. File paths still work where
   there's a filesystem.
+- **Formats**: WAV, FLAC, MP3 and Ogg Vorbis, told apart by their content. Vorbis is decoded by stb_vorbis
+  ([its license](licenses/stb_vorbis.txt)), which an app that ships koto carries too.
 - **Strings are copied**: a config keeps its own copy of a string set on it (`soundConfig.filePath`, PulseAudio and
   JACK names) until it's closed.
 - **Nodes and data sources are pointers**: `ma_node` and `ma_data_source` are `void` in C, so what takes one takes a

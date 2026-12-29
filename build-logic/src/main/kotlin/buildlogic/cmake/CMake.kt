@@ -32,7 +32,7 @@ fun Exec.cmake(dir: String, output: File, args: String, target: String? = null, 
     val build = root.buildDirectory.dir("cmake/$dir").get().asFile.invariantSeparatorsPath
     val generator = if (dir.startsWith("windows")) "" else "-G Ninja"
     inputs.dir(cDir).withPropertyName("c")
-    inputs.files(root.projectDirectory.files("miniaudio/miniaudio.h", "miniaudio/miniaudio.c")).withPropertyName("miniaudio")
+    inputs.files(root.projectDirectory.files("miniaudio/miniaudio.h", "miniaudio/extras/stb_vorbis.c")).withPropertyName("miniaudio")
     // Compiles what it writes, and tasks run in parallel.
     mustRunAfter(":generateCApi")
     if (glue) {
