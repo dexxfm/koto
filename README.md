@@ -37,7 +37,7 @@ on top of it. The API and its behavior are the same everywhere:
 
 | Platform | Targets | How Kotlin reaches miniaudio |
 | :--- | :--- | :--- |
-| **Android** | `arm64-v8a`, `x86_64`, minSdk 24 | JNI, `libkoto.so` in the library's jniLibs |
+| **Android** | `arm64-v8a`, `armeabi-v7a`, `x86_64`, minSdk 24 | JNI, `libkoto.so` in the library's jniLibs |
 | **iOS** | `iosArm64`, `iosSimulatorArm64`, iOS 15 | Kotlin/Native, linked statically |
 | **JVM** | macOS arm64; Linux and Windows, x64 and arm64 | JNI, `libkoto` out of a runtime jar per platform |
 | **Web** | `js`, `wasmJs`, in a browser | miniaudio compiled to wasm with Emscripten, `koto.js` + `koto.wasm` |

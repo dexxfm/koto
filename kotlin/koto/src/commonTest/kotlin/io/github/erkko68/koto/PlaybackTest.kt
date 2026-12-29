@@ -1,6 +1,7 @@
 package io.github.erkko68.koto
 
 import io.github.erkko68.koto.interop.InteropScope
+import io.github.erkko68.koto.interop.NullPointer
 import io.github.erkko68.koto.interop.interopScope
 import kotlin.math.PI
 import kotlin.math.abs
@@ -119,6 +120,15 @@ class PlaybackTest {
         assertEquals(0, ended)
         repeat(10) { mix(engine, 2048) }
         assertEquals(1, ended)
+    }
+
+    @Test
+    fun theEndCallbackIsToldWhichSoundEnded() = play { engine, sound, _ ->
+        var ended = NullPointer
+        sound.setEndCallback { ended = it!!.soundHandle }
+        sound.start()
+        repeat(30) { mix(engine, 2048) }
+        assertEquals(sound.soundHandle, ended)
     }
 
     @Test

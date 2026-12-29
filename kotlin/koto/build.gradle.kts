@@ -43,12 +43,11 @@ val iosLibs = mapOf("iosArm64" to "iphoneos", "iosSimulatorArm64" to "iphonesimu
     }
 }
 
-// The JNI library for Android, per ABI, with the SDK's NDK and CMake. ponytail: the 64-bit ABIs; the 32-bit ones need
-// the interop's pointers sized (Interop.jni.kt).
+// The JNI library for Android, per ABI, with the SDK's NDK and CMake. No x86: no phone or tablet needs it.
 val ndkVersion = "29.0.14206865"
-val androidCmakeVersion = "3.22.1"
+val androidCmakeVersion = "3.31.6"
 val androidMinSdk = 24
-val androidAbis = listOf("arm64-v8a", "x86_64")
+val androidAbis = listOf("arm64-v8a", "armeabi-v7a", "x86_64")
 val sdk = androidComponents.sdkComponents.sdkDirectory
 androidAbis.forEach { abi ->
     val build = tasks.register<PackagedCMakeBuild>("cmakeBuild_$abi") {
@@ -58,9 +57,9 @@ androidAbis.forEach { abi ->
         doFirst { check(ndk.isDirectory && cmakeBin.isDirectory) { "Missing NDK/CMake: sdkmanager \"ndk;$ndkVersion\" \"cmake;$androidCmakeVersion\"" } }
         cmake(
             "android-$abi", outputDir.get().asFile.resolve(abi),
-            "-DCMAKE_MAKE_PROGRAM='$cmakeBin/ninja' -DCMAKE_TOOLCHAIN_FILE='$ndk/build/cmake/android.toolchain.cmake' -DANDROID_ABI=$abi " +
+            "-DCMAKE_MAKE_PROGRAM='${cmakeBin.invariantSeparatorsPath}/ninja' -DCMAKE_TOOLCHAIN_FILE='${ndk.invariantSeparatorsPath}/build/cmake/android.toolchain.cmake' -DANDROID_ABI=$abi " +
                 "-DANDROID_PLATFORM=android-$androidMinSdk -DANDROID_STL=c++_static",
-            target = "koto-jni", cmake = "$cmakeBin/cmake",
+            target = "koto-jni", cmake = "${cmakeBin.invariantSeparatorsPath}/cmake",
         )
     }
     androidComponents.onVariants { it.sources.jniLibs?.addGeneratedSourceDirectory(build, PackagedCMakeBuild::outputDir) }
@@ -115,6 +114,13 @@ kotlin {
         namespace = "io.github.erkko68.koto"
         compileSdk = 37
         minSdk = androidMinSdk
+        // For an app shrunk by R8.
+        optimization {
+            consumerKeepRules.apply {
+                publish = true
+                file("consumer-rules.pro")
+            }
+        }
         compilerOptions { jvmTarget.set(JvmTarget.JVM_11) }
         withDeviceTestBuilder { sourceSetTreeName = "test" }.configure { instrumentationRunner = "androidx.test.runner.AndroidJUnitRunner" }
     }
