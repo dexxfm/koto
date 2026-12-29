@@ -19,7 +19,7 @@ plugins {
 // versioning plugin adds the version dropdown and copies each build/previousDocs/<version> into the site under older/;
 // without that directory only this version renders.
 dependencies {
-    dokkaPlugin("org.jetbrains.dokka:versioning-plugin:2.2.0")
+    dokkaPlugin("org.jetbrains.dokka:versioning-plugin:2.3.1")
 }
 dokka {
     pluginsConfiguration.versioning {
