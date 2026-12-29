@@ -11,8 +11,8 @@ release's notes (`.github/workflows/publish.yml`).
 - **Android's `armeabi-v7a`**: arrays of pointers are as wide as the process's own.
 
 ### Fixed
-- **R8**: the Android library brings the rules that keep what libkoto finds by name; an app shrunk without them crashed on
-  the first call.
+- **R8**: the Android library brings the rules that keep what libkoto finds by name. Without them R8 removes
+  `KotoJni.upcall`.
 
 ### Changed
 - Kotlin 2.5.0. Android's native library is built with the SDK's CMake 3.31.6.
