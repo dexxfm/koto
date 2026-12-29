@@ -1,64 +1,31 @@
 # .github/workflows/
 
-CI pipelines. Every job that needs miniaudio builds it, with the C API, for its own target: there are no prebuilt
-libraries to fetch. See [Caches](#caches) for what is cached where.
+Everything here is started **by hand**, from the Actions tab or with `gh workflow run`: no push, pull request, tag or
+schedule starts a workflow. Every job that needs miniaudio builds it, with the C API, for its own target. All of them run
+on GitHub's standard runners.
 
-| Workflow | Triggers | What it does |
-| :--- | :--- | :--- |
-| [`ci.yml`](ci.yml) | **push to `main`** and **every PR**, path-filtered per platform; **manual dispatch** (job picker) | One job per platform (jvm matrix / js / wasm / ios / android). Each builds the native library once, then builds and tests the Kotlin library on it. See [Running CI](#running-ci). |
-| [`status-{jvm,js,wasm,ios,android}.yml`](status-jvm.yml) | `workflow_run` after **CI** completes on `main` | Reflect each platform job's conclusion from the latest `main` CI run into their own conclusion, powering the per-platform README badges. A job *skipped* by the path filter counts as passing: only a real failure turns a badge red. |
-| [`pages.yml`](pages.yml) | PRs touching build config (see its `paths:` filter) / **published release** / manual dispatch | Builds the Dokka API reference. PRs only validate; a **published release** (or dispatch) deploys it to GitHub Pages, and a release also archives that version's docs on the orphan `docs-archive` branch for re-publishing under `older/<version>`: see [Versioned API docs](#versioned-api-docs). |
-| [`publish.yml`](publish.yml) | tag matching `[0-9]*` / manual dispatch | Releases to Maven Central, then cuts the matching GitHub release with that version's CHANGELOG section as its notes. See [Releasing](#releasing) below. |
-
-## Running CI
-
-The `changes` job maps the PR's (or push's) changed files to platforms with
-[`.github/scripts/ci-changes.sh`](../scripts/ci-changes.sh), and only those jobs run:
-
-| Changed | Runs |
+| Workflow | What it does |
 | :--- | :--- |
-| `*.md`, `docs/`, the other workflows, issue templates | nothing (only `ci-gate`, so the PR still gets a status) |
-| `c/` (but the two below), `build-logic/` | everything |
-| `c/koto/jni/`, `kotlin/*/src/jniMain/` | jvm, android |
-| `c/koto/web/`, `kotlin/*/src/{web,js,wasmJs}*`, `karma.config.d/` | web-runtime → js + wasm |
-| `desktop/`, `kotlin/*/src/jvm*` | jvm |
-| `kotlin/*/src/{native,ios}*` | ios |
-| `kotlin/*/src/android*` | android |
-| anything else (`commonMain`, `commonTest`, the `miniaudio` submodule, Gradle files, `ci.yml`, …) | everything |
+| [`ci.yml`](ci.yml) | One job per platform (jvm matrix / js / wasm / ios / android), or the one picked. Each builds the native library once, then builds and tests the Kotlin library on it. |
+| [`release.yml`](release.yml) | Runs all of `ci.yml`, then puts the library on the [releases page](https://github.com/dexxfm/koto/releases). See [Releasing](#releasing). |
+| [`publish.yml`](publish.yml) | Releases to Maven Central. It needs [secrets](#maven-central) this repository doesn't have. |
 
-Try it locally: `printf '%s\n' c/koto/jni/KotoJni.cpp | .github/scripts/ci-changes.sh -`.
+Nothing holds a pull request back, so run CI on its branch before merging it:
 
-What each job runs:
+```sh
+gh workflow run ci.yml --ref <branch>              # all platforms
+gh workflow run ci.yml --ref <branch> -f jobs=ios  # jvm, web, ios or android alone
+```
 
 | Job | Runner | Runs |
 | :--- | :--- | :--- |
-| `jvm` | macOS arm64, Linux x64/arm64, Windows x64/arm64 | `:desktop:cmakeBuild`, `:desktop:test` (the loader), `:kotlin:koto:jvmTest` (miniaudio, through `libkoto` loaded out of its runtime jar). On the Mac also the generator's fixture test and `apiCheck`. On Linux, a check that `libkoto.so` needs no C++ runtime. |
+| `jvm` | macOS arm64, Linux x64/arm64, Windows x64/arm64 | `:desktop:cmakeBuild`, `:desktop:test` (the loader), `:kotlin:koto:jvmTest` (miniaudio, through `libkoto` loaded out of its runtime jar). On the Mac also the generator's fixture test and `apiCheck`. On Linux, a check that `libkoto.so` needs no C++ runtime. Leaves `libkoto` as the artifact `c-<os>-<arch>`. |
 | `web-runtime` | Linux | `cmakeBuild_wasm`: `koto.js` and `koto.wasm`, handed to the next two as an artifact (`KOTO_WASM_PREBUILT`). |
 | `js`, `wasm` | Linux | `jsBrowserTest`, `wasmJsBrowserTest`, in headless Chrome. |
 | `ios` | macOS 26 | compiles `iosArm64`; `iosSimulatorArm64Test` in whichever iPhone the runner has (`-PiosSimulatorDevice`). |
 | `android` | Linux | `assemble`, then `connectedAndroidDeviceTest` in an x86_64 emulator. |
 
-- **Main runs too**: pushes to `main` run the same filtered jobs. That is what keeps the caches
-  warm: a PR can only restore caches saved by its own ref or by `main`.
-- **Concurrency**: a new push to a PR cancels the in-flight run for that ref
-  (`cancel-in-progress`), so only the latest commit is built.
-- **External (fork) PRs** wait for a maintainer to click **"Approve and run"**. This is
-  GitHub's native fork-PR approval (*Settings → Actions → General → Fork pull request workflows
-  from outside collaborators → "Require approval for all outside collaborators"*), **not**
-  anything in the workflow. Collaborators' PRs run with no approval step.
-- **Manually**: *Actions → CI → Run workflow* (`workflow_dispatch`) with a `jobs` input to
-  pick `all` / `jvm` / `web` / `ios` / `android`. Handy for re-checking one platform. Dispatch
-  runs don't enforce the merge gate.
-
-### The merge gate
-
-`ci-gate` is a tiny aggregator job (`needs:` every platform job, `if: always()`) that fails if the
-`changes` filter failed or any platform job failed or was cancelled; jobs the filter skipped pass.
-Protect `main` to require `ci-gate` (*Settings → Branches*), so a PR can't merge until the selected
-jobs are green.
-
-To change which jobs are required, edit the `ci-gate` `needs:` list and the branch-protection
-`required_status_checks.contexts` together.
+The actions are named by full commit, with the version beside it: a tag can be moved to other code, a commit can't.
 
 ## Caches
 
@@ -68,9 +35,8 @@ restore caches from its own ref and from `main` only, so the rules are:
 - **Gradle** ([`setup-gradle-cached`](../actions/setup-gradle-cached/action.yml)): written only by `main`;
   transforms, JDKs, dependencies and build-cache excluded.
 - **emsdk** ([`setup-emsdk`](../actions/setup-emsdk/action.yml)): saved on a miss by any ref, keyed on
-  `emsdkVersion`. Once `main` has it, PRs hit and never save.
+  `emsdkVersion`.
 - **AVD** (2+ GB, fixed key): saved only by `main`.
-- **publish.yml** only restores: a tag ref's caches are invisible to every other run.
 
 miniaudio's own compile isn't cached: a minute or two per target.
 
@@ -78,71 +44,68 @@ Check usage with `gh cache list --sort size_in_bytes` and `gh api repos/{owner}/
 
 ## Releasing
 
-The publish workflow is a two-phase pipeline:
+1. In [CHANGELOG.md](../../CHANGELOG.md), move what's under `[Unreleased]` to a `## [<version>] - <date>` section, and
+   merge that to `main`. It becomes the release's text; without the section, `[Unreleased]` does.
+2. *Actions → Release → Run workflow*, on `main`, with the version; or `gh workflow run release.yml -f version=<version>`.
 
-1. **`build-natives`**: matrix job (macOS arm64, Linux x64/arm64, Windows x64/arm64) that
-   runs `:desktop:cmakeBuild` to produce `libkoto.{dylib,so}` / `koto.dll` for each host, uploaded
-   as `c-<id>` artifacts.
-2. **`publish`**: runs on `macos-latest` (needed for the iOS klibs). Downloads all `c-*`
-   artifacts via `merge-multiple: true` into `c-artifacts/<id>/`, then runs
-   `publishToMavenCentral` with `-PcArtifactsDir=...`, so each `:desktop:runtime-<id>` jar ships
-   its platform's library; a runtime jar without one refuses to publish.
+The version is upstream's that the code is based on, and a count of our own releases of it: `0.1.1.1`, `0.1.1.2`. Upstream's
+tags (`0.1.1`) come along with its changes, so ours never have the same name.
 
-What goes to Maven Central, under `io.github.erkko68.koto`:
+What the run does:
 
-| Artifact | Carries |
+1. **`version`** refuses what isn't three or four numbers, and a version whose tag exists.
+2. **`ci`** is all of `ci.yml`: a failure on any platform ends the release here.
+3. **`library`**, on a Mac, as only that builds iOS's klibs too: publishes every module to a directory
+   (`publishAllPublicationsToReleaseRepository`), each desktop's `libkoto` out of `ci`'s artifacts.
+   [`release.py`](../scripts/release.py) then checks it, file by file against the modules' own metadata, and ends the run if
+   anything is missing or empty.
+4. **`release`** creates the tag, at the commit the run was started on, and the release. Started on another branch than
+   `main`, the run skips this one: a rehearsal, with the files in its `release` artifact.
+
+| File | Is |
+| :--- | :--- |
+| `koto-<version>-maven.zip` | a Maven repository with every module below, and `LICENSES.txt` |
+| `koto-<version>-maven.zip.sha256` | its SHA-256, as `sha256sum --check` reads it |
+| `LICENSES.txt` | koto's license, and those of what is built into it |
+| `koto.js`, `koto.wasm` | the web runtime: they aren't in the web klibs, as webpack never sees a klib's resources |
+
+| Module of `io.github.dexxfm.koto` | Carries |
 | :--- | :--- |
 | `koto` (+ `koto-jvm`, `koto-android`, `koto-iosarm64`, `koto-iossimulatorarm64`, `koto-js`, `koto-wasm-js`) | the Kotlin API. The iOS klibs embed miniaudio and the C API; the AAR has `libkoto.so` per ABI. |
 | `koto-desktop` | `KotoLoader`, which `koto-jvm` depends on; its metadata picks the runtime jars. |
 | `koto-runtime-{macos-arm64, linux-x64, linux-arm64, windows-x64, windows-arm64}` | one platform's `libkoto`. |
 
-The upload is validated, then **waits on [central.sonatype.com](https://central.sonatype.com/publishing/deployments)
-for "Publish"**: a version on Maven Central can't be changed or removed, so that last click is by hand.
+Only a Mac makes a complete repository: elsewhere Gradle leaves iOS out and still succeeds.
 
-`koto.js` and `koto.wasm` aren't in the web klibs (webpack never sees a klib's resources): the
-GitHub release carries them as assets.
+## Taking in upstream's changes
 
-### Versioned API docs
+This is a fork of [Erkko68/koto](https://github.com/Erkko68/koto), with its own group name and its own releases; the
+Kotlin packages are upstream's.
 
-The docs job labels the site with the version (the tag's, or `VERSION_NAME` from `gradle.properties`)
-and Dokka's versioning plugin renders a version dropdown. Only a published release goes live: PRs
-build the site and throw it away, so the deployed docs always describe a released version. Released
-versions live as `<version>/` directories on the orphan **`docs-archive`** branch: a deploying run
-clones it into `build/previousDocs` before generating, but only a **release** writes back: it
-force-pushes a single fresh commit with the tag's docs added (a store, not a history, otherwise the
-repo would gain a full copy of the site per build). Each version is archived once, built from its tag.
-
-GitHub Pages caps one site at 1 GB, so the archive keeps one version per minor line (its newest
-patch, as patches don't change the API) for the eight newest lines; the tags stay, so anything else
-can be rebuilt.
-
-The archive starts empty, so the first release shows no dropdown: it appears from the second one on.
-
-### How to cut a release
-
-```bash
-# 1. Bump VERSION_NAME in gradle.properties, move CHANGELOG's [Unreleased] under the version, commit.
-# 2. Tag (no `v` prefix: the workflow's tag filter is [0-9]*).
-git tag -a 0.1.1 -m "Release 0.1.1"
-git push origin 0.1.1
+```sh
+git remote add upstream https://github.com/Erkko68/koto.git   # once
+git fetch upstream --no-tags
+git switch -c upstream-<version> main
+git merge upstream/main
+git submodule update --init
 ```
 
-The tag's name becomes the published version (passed to Gradle as `-PVERSION_NAME=${tag}`),
-so the tag and `gradle.properties` should match.
+Then:
 
-Once Maven Central succeeds, the last steps create the **GitHub release** for that tag, using the
-tag's own `## [<version>]` section of [CHANGELOG.md](../../CHANGELOG.md) as the release notes, and
-dispatch `pages.yml` on the tag to deploy and archive its docs. They run only on a tag push (a
-`workflow_dispatch` run has no tag to hang a release off), and if the changelog has no section for
-that version it logs a warning and falls back to GitHub's generated notes rather than publishing an
-empty release. Re-running a publish for a tag that already has a release will fail on this step:
-delete the release first, or edit it by hand.
+- **Merge, don't rebase**: `main` keeps its history, and the next merge starts from this one.
+- **Workflows**: a merge can bring triggers back, or new workflows with their own. This must print nothing:
+  `grep -nE '^ +(push|pull_request|pull_request_target|schedule|workflow_run|release):( *$| *[{[])' .github/workflows/*.yml | grep -v 'release.yml:.*release:'`.
+  Actions the merge brings are named by tag: put the commit in.
+- **`gradle.properties`**: `GROUP` and the `POM_` addresses stay ours.
+- **miniaudio**: if the submodule moved, `git -C miniaudio describe --tags --exact-match` names the release it's at.
+- Run `ci.yml` on the branch, then merge it with a merge commit: squashed, the next merge meets the same changes again.
 
-### Set up once
+## Maven Central
 
-1. Register the `io.github.erkko68` namespace on central.sonatype.com (signing in with GitHub verifies it).
-2. Add the secrets below (*Settings → Secrets and variables → Actions*).
-3. *Settings → Pages → Source*: **GitHub Actions**.
+`publish.yml` builds the libraries as a release does and runs `publishToMavenCentral`. The upload is validated, then waits
+on [central.sonatype.com](https://central.sonatype.com/publishing/deployments) for "Publish": a version on Maven Central
+can't be changed or removed, so that last click is by hand. It needs the group's namespace registered there, and these
+secrets (*Settings → Secrets and variables → Actions*):
 
 | Secret | Purpose |
 | :--- | :--- |
@@ -154,9 +117,3 @@ delete the release first, or edit it by hand.
 The vanniktech publish plugin reads them as `ORG_GRADLE_PROJECT_*` env vars; signing
 activates automatically because the convention plugin gates on `signingInMemoryKeyId`
 ([build-logic/src/main/kotlin/koto-publish.gradle.kts](../../build-logic/src/main/kotlin/koto-publish.gradle.kts)).
-
-### Manual / re-run
-
-`workflow_dispatch` accepts a `version` input: useful for re-publishing a botched release
-under a new version without retagging. The dispatched run still requires the `build-natives`
-matrix to succeed.

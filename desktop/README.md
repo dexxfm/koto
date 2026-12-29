@@ -38,5 +38,5 @@ installers should set these attributes, or depend on one runtime jar directly (i
 siblings):
 
 ```kotlin
-implementation("io.github.erkko68.koto:koto-runtime-macos-arm64:<version>")
+implementation("io.github.dexxfm.koto:koto-runtime-macos-arm64:<version>")
 ```

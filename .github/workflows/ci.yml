@@ -2,23 +2,10 @@ name: CI
 
 # One job per platform. Each builds miniaudio and the C API for its own target once, then runs the tests on it.
 #
-# Path-filtered: the `changes` job maps the changed files to platforms (jvm / web / ios / android)
-# and only those jobs run; docs-only changes run nothing but `ci-gate`, which still reports, so a PR
-# is never stuck without a status. Unrecognized paths run everything. External (fork) PRs are held
-# until a maintainer clicks "Approve and run" (Settings → Actions → General). `workflow_dispatch`
-# runs one platform, or all of them, from the Actions tab.
-#
-# Pushes to main run the same filtered jobs. Besides post-merge signal, that is what makes caches
-# work: a PR can only restore caches saved by its own ref or by main, so main has to save them.
-#
-# `ci-gate` is the single required status check: on PRs it fails unless every selected job succeeded.
+# By hand only, from the Actions tab: one platform, or all of them. release.yml calls it for all of them, and takes each
+# desktop's libkoto and the web runtime from its artifacts.
 
 on:
-  push:
-    branches: [main]
-  pull_request:
-    types: [opened, synchronize, reopened]
-    branches: [main]
   workflow_dispatch:
     inputs:
       jobs:
@@ -26,35 +13,18 @@ on:
         type: choice
         default: all
         options: [all, jvm, web, ios, android]
+  workflow_call:
+    inputs:
+      jobs:
+        type: string
+        default: all
 
-# Cancel superseded runs for the same ref (a new push to a PR supersedes the old one).
-concurrency:
-  group: ${{ github.workflow }}-${{ github.ref }}
-  cancel-in-progress: true
+permissions:
+  contents: read
 
 jobs:
-  changes:
-    runs-on: ubuntu-latest
-    outputs:
-      jvm: ${{ steps.filter.outputs.jvm }}
-      web: ${{ steps.filter.outputs.web }}
-      ios: ${{ steps.filter.outputs.ios }}
-      android: ${{ steps.filter.outputs.android }}
-    steps:
-      - uses: actions/checkout@v7
-        with: { sparse-checkout: .github/scripts }
-      - id: filter
-        env:
-          GH_TOKEN: ${{ github.token }}
-          EVENT: ${{ github.event_name }}
-          PR: ${{ github.event.pull_request.number }}
-          BEFORE: ${{ github.event.before }}
-          ONLY: ${{ inputs.jobs }}
-        run: .github/scripts/ci-changes.sh >> "$GITHUB_OUTPUT"
-
   jvm:
-    needs: changes
-    if: needs.changes.outputs.jvm == 'true'
+    if: inputs.jobs == 'all' || inputs.jobs == 'jvm'
     strategy:
       fail-fast: false
       matrix:
@@ -71,9 +41,9 @@ jobs:
             target: windows-arm64
     runs-on: ${{ matrix.os }}
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: true }
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         # Temurin ships no Windows ARM64 JDK 17; Microsoft's build does.
         with: { java-version: '17', distribution: "${{ matrix.target == 'windows-arm64' && 'microsoft' || 'temurin' }}" }
       - uses: ./.github/actions/setup-gradle-cached
@@ -109,9 +79,14 @@ jobs:
         if: runner.os == 'Linux'
         run: |
           ! readelf -d desktop/build/koto-c/*/libkoto.so | grep -E 'NEEDED.*(libstdc\+\+|libc\+\+|libgcc_s)'
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: c-${{ matrix.target }}
+          path: desktop/build/koto-c/
+          if-no-files-found: error
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: jvm-test-reports-${{ matrix.target }}
           path: |
@@ -123,20 +98,19 @@ jobs:
   # The Emscripten half of the web targets, done once: builds koto.{js,wasm} and hands them to the
   # js and wasm jobs as an artifact.
   web-runtime:
-    needs: changes
-    if: needs.changes.outputs.web == 'true'
+    if: inputs.jobs == 'all' || inputs.jobs == 'web'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: true }
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { java-version: '17', distribution: 'temurin' }
       - uses: ./.github/actions/setup-gradle-cached
       - run: sudo apt-get update && sudo apt-get install -y cmake ninja-build
       - uses: ./.github/actions/setup-emsdk
       - name: Build wasm runtime
         run: ./gradlew :kotlin:koto:cmakeBuild_wasm
-      - uses: actions/upload-artifact@v7
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-runtime
           path: |
@@ -151,11 +125,11 @@ jobs:
     env:
       KOTO_WASM_PREBUILT: ${{ github.workspace }}/wasm-runtime
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { java-version: '17', distribution: 'temurin' }
       - uses: ./.github/actions/setup-gradle-cached
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: wasm-runtime, path: wasm-runtime }
       - name: Build library
         run: ./gradlew :kotlin:koto:compileKotlinJs
@@ -163,7 +137,7 @@ jobs:
         run: ./gradlew :kotlin:koto:jsBrowserTest
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: js-test-reports
           path: kotlin/*/build/reports/tests/
@@ -176,11 +150,11 @@ jobs:
     env:
       KOTO_WASM_PREBUILT: ${{ github.workspace }}/wasm-runtime
     steps:
-      - uses: actions/checkout@v7
-      - uses: actions/setup-java@v6
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { java-version: '17', distribution: 'temurin' }
       - uses: ./.github/actions/setup-gradle-cached
-      - uses: actions/download-artifact@v8
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
         with: { name: wasm-runtime, path: wasm-runtime }
       - name: Build library
         run: ./gradlew :kotlin:koto:compileKotlinWasmJs
@@ -188,19 +162,18 @@ jobs:
         run: ./gradlew :kotlin:koto:wasmJsBrowserTest
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: wasm-test-reports
           path: kotlin/*/build/reports/tests/
 
   ios:
-    needs: changes
-    if: needs.changes.outputs.ios == 'true'
+    if: inputs.jobs == 'all' || inputs.jobs == 'ios'
     runs-on: macos-26
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: true }
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { java-version: '17', distribution: 'temurin' }
       - uses: ./.github/actions/setup-gradle-cached
       - run: brew install ninja
@@ -214,19 +187,18 @@ jobs:
           ./gradlew :kotlin:koto:iosSimulatorArm64Test "-PiosSimulatorDevice=$DEV"
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: ios-test-reports
           path: kotlin/*/build/reports/tests/
 
   android:
-    needs: changes
-    if: needs.changes.outputs.android == 'true'
+    if: inputs.jobs == 'all' || inputs.jobs == 'android'
     runs-on: ubuntu-latest
     steps:
-      - uses: actions/checkout@v7
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
         with: { submodules: true }
-      - uses: actions/setup-java@v6
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
         with: { java-version: '17', distribution: 'temurin' }
       - uses: ./.github/actions/setup-gradle-cached
       - name: Accept Android SDK licenses
@@ -245,7 +217,7 @@ jobs:
       # Cache the AVD + a warmed boot snapshot so the test run boots from a snapshot instead of
       # cold-booting every time. 2+ GB with a fixed key: only main saves it, PRs restore main's copy.
       - name: AVD cache
-        uses: actions/cache/restore@v6
+        uses: actions/cache/restore@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         id: avd-cache
         with:
           path: |
@@ -254,7 +226,7 @@ jobs:
           key: avd-34-google_apis-x86_64
       - name: Create AVD and generate snapshot for caching
         if: steps.avd-cache.outputs.cache-hit != 'true'
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
@@ -264,14 +236,14 @@ jobs:
           disable-animations: false
           script: echo "Generated AVD snapshot for caching."
       - if: steps.avd-cache.outputs.cache-hit != 'true' && github.ref == 'refs/heads/main'
-        uses: actions/cache/save@v6
+        uses: actions/cache/save@55cc8345863c7cc4c66a329aec7e433d2d1c52a9 # v6.1.0
         with:
           path: |
             ~/.android/avd/*
             ~/.android/adb*
           key: ${{ steps.avd-cache.outputs.cache-primary-key }}
       - name: Run instrumented tests
-        uses: reactivecircus/android-emulator-runner@v2
+        uses: reactivecircus/android-emulator-runner@a421e43855164a8197daf9d8d40fe71c6996bb0d # v2.38.0
         with:
           api-level: 34
           arch: x86_64
@@ -288,22 +260,9 @@ jobs:
         run: sudo dmesg | grep -iE 'out of memory|oom|killed process|segfault|qemu' | tail -40 || true
       - name: Upload test reports
         if: failure()
-        uses: actions/upload-artifact@v7
+        uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
         with:
           name: android-test-reports
           path: |
             kotlin/*/build/reports/androidTests/
             logcat.txt
-
-  # Single required status check for branch protection. Jobs the path filter skipped count as
-  # passing; a failed or cancelled job (or a failed filter) fails it.
-  ci-gate:
-    if: always()
-    needs: [changes, jvm, web-runtime, js, wasm, ios, android]
-    runs-on: ubuntu-latest
-    steps:
-      - run: echo "Results = ${{ join(needs.*.result, ' ') }}"
-      - if: >-
-          needs.changes.result != 'success' ||
-          contains(needs.*.result, 'failure') || contains(needs.*.result, 'cancelled')
-        run: exit 1

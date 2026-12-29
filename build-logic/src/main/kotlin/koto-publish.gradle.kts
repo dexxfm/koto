@@ -20,3 +20,14 @@ mavenPublishing {
     // Signed where there's a key: CI's publish job. publishToMavenLocal works without one.
     if (project.hasProperty("signingInMemoryKeyId")) signAllPublications()
 }
+
+// And a Maven repository in a directory, which a release on GitHub carries as a zip (.github/workflows/release.yml):
+// ./gradlew publishAllPublicationsToReleaseRepository.
+publishing {
+    repositories {
+        maven {
+            name = "release"
+            url = uri(rootProject.layout.buildDirectory.dir("release/maven"))
+        }
+    }
+}

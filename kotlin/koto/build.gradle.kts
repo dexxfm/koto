@@ -16,9 +16,8 @@ plugins {
 }
 
 // The API reference: ./gradlew :kotlin:koto:dokkaGenerate, into build/dokka/html, labelled with the version. The
-// versioning plugin adds the version dropdown and copies each build/previousDocs/<version> into the site under older/,
-// so one deploy serves every release: CI restores that directory from the docs-archive branch (.github/workflows/pages.yml);
-// locally it's absent and only this version renders.
+// versioning plugin adds the version dropdown and copies each build/previousDocs/<version> into the site under older/;
+// without that directory only this version renders.
 dependencies {
     dokkaPlugin("org.jetbrains.dokka:versioning-plugin:2.2.0")
 }

@@ -1,0 +1,100 @@
+name: Release
+
+# By hand only: builds and tests every platform, and puts the library on this repository's releases page as a Maven
+# repository in a zip, with its SHA-256 and the licenses. See README.md. Run from another branch than main, it does all
+# but the release itself: the files are in the run's `release` artifact.
+
+on:
+  workflow_dispatch:
+    inputs:
+      version:
+        description: 'Version to release (e.g. 0.1.1.1)'
+        required: true
+        type: string
+
+permissions:
+  contents: read
+
+concurrency:
+  group: release
+
+env:
+  VERSION: ${{ inputs.version }}
+
+jobs:
+  version:
+    runs-on: ubuntu-latest
+    steps:
+      - name: Refuse a version that isn't one, or is taken
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          if ! [[ "$VERSION" =~ ^[0-9]+(\.[0-9]+){2,3}$ ]]; then
+            echo "::error::'$VERSION' isn't a version: three or four numbers with dots between"; exit 1
+          fi
+          tags="$(gh api "repos/$GITHUB_REPOSITORY/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          if grep -qxF "refs/tags/$VERSION" <<< "$tags"; then
+            echo "::error::the tag $VERSION exists already"; exit 1
+          fi
+
+  # Every platform, built and tested. Leaves each desktop's libkoto and the web runtime as artifacts of this run.
+  ci:
+    needs: version
+    uses: ./.github/workflows/ci.yml
+
+  library:
+    needs: ci
+    # macOS: the only host that builds every other target, iOS's klibs among them.
+    runs-on: macos-latest
+    steps:
+      - uses: actions/checkout@3d3c42e5aac5ba805825da76410c181273ba90b1 # v7.0.1
+        with: { submodules: true }
+      - uses: actions/setup-java@d1374f8ac74474200d16ef8ecee22c7ae7a51880 # v6.3.0
+        with: { java-version: '17', distribution: 'temurin' }
+      - uses: ./.github/actions/setup-gradle-cached
+      - run: brew install ninja
+      # The versions kotlin/koto/build.gradle.kts pins: the AAR ships libkoto.so per ABI.
+      - name: Install NDK + CMake
+        run: |
+          pin() { sed -n "s/^val $1 = \"\(.*\)\"$/\1/p" kotlin/koto/build.gradle.kts; }
+          SDKM="$ANDROID_HOME/cmdline-tools/latest/bin/sdkmanager"
+          yes | "$SDKM" --licenses > /dev/null || true
+          "$SDKM" "ndk;$(pin ndkVersion)" "cmake;$(pin androidCmakeVersion)" > /dev/null
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { pattern: c-*, path: c-artifacts/, merge-multiple: true }
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: wasm-runtime, path: wasm-runtime }
+      - name: Build the Maven repository
+        run: ./gradlew "-PVERSION_NAME=$VERSION" "-PcArtifactsDir=$PWD/c-artifacts" publishAllPublicationsToReleaseRepository
+      - name: Check that nothing is missing, and zip it
+        run: python3 .github/scripts/release.py "$VERSION" build/release/maven build/release/files
+      - run: cp wasm-runtime/koto.js wasm-runtime/koto.wasm build/release/files/
+      - uses: actions/upload-artifact@cf430e030ddbb5b0abf93d22962f4752f3646cd9 # v7.0.2
+        with:
+          name: release
+          path: build/release/files/
+          if-no-files-found: error
+
+  # The only job that may write, so it runs nothing of the repository's.
+  release:
+    needs: library
+    if: github.ref == 'refs/heads/main'
+    runs-on: ubuntu-latest
+    permissions:
+      contents: write
+    steps:
+      - uses: actions/download-artifact@9000827ccba6bdab643e8b6fd33ac0654aef8333 # v8.0.2
+        with: { name: release, path: release }
+      - name: Create the release and its tag
+        working-directory: release
+        env:
+          GH_TOKEN: ${{ github.token }}
+          GH_REPO: ${{ github.repository }}
+        run: |
+          sha256sum --check "koto-$VERSION-maven.zip.sha256"
+          tags="$(gh api "repos/$GH_REPO/git/matching-refs/tags/$VERSION" --jq '.[].ref')"
+          if grep -qxF "refs/tags/$VERSION" <<< "$tags"; then
+            echo "::error::the tag $VERSION exists already"; exit 1
+          fi
+          gh release create "$VERSION" --target "$GITHUB_SHA" --title "$VERSION" --notes-file notes.md \
+            "koto-$VERSION-maven.zip" "koto-$VERSION-maven.zip.sha256" LICENSES.txt koto.js koto.wasm

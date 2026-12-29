@@ -5,12 +5,6 @@
 [![License](https://img.shields.io/badge/License-Apache%202.0-blue)](LICENSE.md)
 [![API reference](https://img.shields.io/badge/API-reference-blue)](https://erkko68.github.io/koto/)
 
-[![Android](https://github.com/Erkko68/koto/actions/workflows/status-android.yml/badge.svg)](https://github.com/Erkko68/koto/actions/workflows/ci.yml)
-[![iOS](https://github.com/Erkko68/koto/actions/workflows/status-ios.yml/badge.svg)](https://github.com/Erkko68/koto/actions/workflows/ci.yml)
-[![JVM](https://github.com/Erkko68/koto/actions/workflows/status-jvm.yml/badge.svg)](https://github.com/Erkko68/koto/actions/workflows/ci.yml)
-[![JS](https://github.com/Erkko68/koto/actions/workflows/status-js.yml/badge.svg)](https://github.com/Erkko68/koto/actions/workflows/ci.yml)
-[![Wasm](https://github.com/Erkko68/koto/actions/workflows/status-wasm.yml/badge.svg)](https://github.com/Erkko68/koto/actions/workflows/ci.yml)
-
 **koto** is [miniaudio](https://miniaud.io/) for Kotlin Multiplatform: the same playback, mixing and 3D positional audio
 on **Android**, **iOS**, the **JVM** and the **Web (JS & Wasm)**, from one API in `commonMain`.
 
@@ -48,10 +42,32 @@ one in Emscripten's virtual filesystem: pass the audio as bytes instead.
 
 ## Installation
 
-koto isn't on Maven Central yet. To build it from source, clone with the miniaudio submodule and run the tests:
+This repository is a fork of [Erkko68/koto](https://github.com/Erkko68/koto), with releases of its own. Each has
+`koto-<version>-maven.zip`, a Maven repository with every platform's files, on the
+[releases page](https://github.com/dexxfm/koto/releases). Check it against its `.sha256`, unpack it, and name the directory
+in `settings.gradle.kts`:
+
+```kotlin
+dependencyResolutionManagement {
+    repositories {
+        maven {
+            url = uri("path/to/koto-<version>-maven")
+            content { includeGroup("io.github.dexxfm.koto") }
+        }
+        google()
+        mavenCentral()
+    }
+}
+```
+
+```kotlin
+kotlin.sourceSets.commonMain.dependencies { implementation("io.github.dexxfm.koto:koto:<version>") }
+```
+
+To build it from source, clone with the miniaudio submodule and run the tests:
 
 ```sh
-git clone --recurse-submodules https://github.com/Erkko68/koto.git
+git clone --recurse-submodules https://github.com/dexxfm/koto.git
 ./gradlew :kotlin:koto:jvmTest :kotlin:koto:iosSimulatorArm64Test
 ```
 
@@ -99,8 +115,7 @@ adapted only where Kotlin has its own shape:
 - **[Background](docs/background.md)**: why miniaudio, and how big its API is.
 - **[Repository Structure](docs/internals/repo-structure.md)**: what lives where, the generator and its tasks.
 - **[The desktop runtime](desktop/README.md)**: `libkoto` in a jar per platform, and how it's loaded.
-- **[CI and Releasing](.github/workflows/README.md)**: the workflows, the API reference on GitHub Pages, publishing to
-  Maven Central.
+- **[CI and Releasing](.github/workflows/README.md)**: the workflows, how to make a release, taking in upstream's changes.
 
 ### Upstream miniaudio (authoritative for audio concepts)
 - **[miniaudio documentation](https://miniaud.io/docs/)**: the engine, sounds, the node graph, the resource manager.
